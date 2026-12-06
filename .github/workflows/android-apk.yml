@@ -22,7 +22,7 @@ jobs:
           html = open('app/src/main/assets/index.html', encoding='utf-8').read()
           scripts = re.findall(r'<script>(.*?)</script>', html, re.S)
           assert scripts, 'No editor script found'
-          open('/tmp/deepstudio-editor.js', 'w', encoding='utf-8').write('\\n'.join(scripts))
+          open('/tmp/deepstudio-editor.js', 'w', encoding='utf-8').write(''.join(scripts))
           PY
           node --check /tmp/deepstudio-editor.js
       - name: Build debug APK
