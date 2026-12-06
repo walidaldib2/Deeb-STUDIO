@@ -6,6 +6,9 @@ import android.webkit.WebView;
 import android.webkit.WebChromeClient;
 import android.webkit.WebViewClient;
 import android.webkit.JavascriptInterface;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient.FileChooserParams;
+import android.content.Intent;
 import android.util.Base64;
 import android.content.ContentValues;
 import android.provider.MediaStore;
@@ -15,13 +18,30 @@ import java.io.OutputStream;
 
 public class MainActivity extends Activity {
   private WebView web;
+  private ValueCallback<Uri[]> filePathCallback;
+  private static final int FILE_PICKER_REQUEST = 7319;
   @Override public void onCreate(Bundle state) {
     super.onCreate(state);
     web = new WebView(this);
     web.getSettings().setJavaScriptEnabled(true);
     web.getSettings().setDomStorageEnabled(true);
     web.setWebViewClient(new WebViewClient());
-    web.setWebChromeClient(new WebChromeClient());
+    web.setWebChromeClient(new WebChromeClient() {
+      @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
+        if (filePathCallback != null) filePathCallback.onReceiveValue(null);
+        filePathCallback = callback;
+        try {
+          Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
+          intent.addCategory(Intent.CATEGORY_OPENABLE);
+          String[] types = params.getAcceptTypes();
+          String type = (types != null && types.length > 0 && types[0] != null && !types[0].isEmpty()) ? types[0] : "*/*";
+          intent.setType(type);
+          if (params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE) intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+          startActivityForResult(Intent.createChooser(intent, "اختر ملفاً"), FILE_PICKER_REQUEST);
+          return true;
+        } catch (Exception e) { filePathCallback = null; return false; }
+      }
+    });
     web.addJavascriptInterface(new Bridge(), "AndroidBridge");
     setContentView(web);
     web.loadUrl("file:///android_asset/index.html");
@@ -68,5 +88,19 @@ public class MainActivity extends Activity {
       return saveToMediaStore(data, name, "application/pdf", "Download/DEEP-STUDIO");
     }
   }
+  @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+    super.onActivityResult(requestCode, resultCode, data);
+    if (requestCode == FILE_PICKER_REQUEST && filePathCallback != null) {
+      Uri[] results = null;
+      if (resultCode == RESULT_OK && data != null) {
+        if (data.getClipData() != null) {
+          int count = data.getClipData().getItemCount(); results = new Uri[count];
+          for (int i = 0; i < count; i++) results[i] = data.getClipData().getItemAt(i).getUri();
+        } else if (data.getData() != null) results = new Uri[]{data.getData()};
+      }
+      filePathCallback.onReceiveValue(results); filePathCallback = null;
+    }
+  }
+  @Override protected void onDestroy() { if (filePathCallback != null) { filePathCallback.onReceiveValue(null); filePathCallback = null; } if (web != null) web.destroy(); super.onDestroy(); }
   @Override public void onBackPressed() { if(web.canGoBack()) web.goBack(); else super.onBackPressed(); }
 }
