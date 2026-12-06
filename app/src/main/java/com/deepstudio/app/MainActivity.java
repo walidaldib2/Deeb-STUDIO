@@ -10,6 +10,7 @@ import android.util.Base64;
 import android.content.ContentValues;
 import android.provider.MediaStore;
 import android.os.Build;
+import android.net.Uri;
 import java.io.OutputStream;
 
 public class MainActivity extends Activity {
@@ -25,19 +26,46 @@ public class MainActivity extends Activity {
     setContentView(web);
     web.loadUrl("file:///android_asset/index.html");
   }
+  private String saveToMediaStore(String data, String name, String mime, String folder) {
+    try {
+      byte[] bytes = Base64.decode(data, Base64.DEFAULT);
+      ContentValues values = new ContentValues();
+      values.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
+      values.put(MediaStore.MediaColumns.MIME_TYPE, mime);
+      if (Build.VERSION.SDK_INT >= 29) {
+        values.put(MediaStore.MediaColumns.RELATIVE_PATH, folder);
+        values.put(MediaStore.MediaColumns.IS_PENDING, 1);
+      }
+      Uri collection;
+      if ("application/pdf".equals(mime) && Build.VERSION.SDK_INT >= 29) {
+        collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI;
+      } else if ("application/pdf".equals(mime)) {
+        collection = MediaStore.Files.getContentUri("external");
+      } else {
+        collection = MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
+      }
+      Uri uri = getContentResolver().insert(collection, values);
+      if (uri == null) return "تعذر إنشاء ملف في مساحة التخزين.";
+      OutputStream out = getContentResolver().openOutputStream(uri);
+      if (out == null) return "تعذر فتح ملف الحفظ.";
+      try { out.write(bytes); out.flush(); } finally { out.close(); }
+      if (Build.VERSION.SDK_INT >= 29) {
+        ContentValues done = new ContentValues();
+        done.put(MediaStore.MediaColumns.IS_PENDING, 0);
+        getContentResolver().update(uri, done, null, null);
+      }
+      return "تم الحفظ بنجاح: " + folder + "/" + name;
+    } catch (Exception e) {
+      return "تعذر الحفظ: " + e.getMessage();
+    }
+  }
   public class Bridge {
     @JavascriptInterface public String savePng(String data, String name) {
-      try {
-        byte[] bytes = Base64.decode(data.substring(data.indexOf(",")+1), Base64.DEFAULT);
-        ContentValues values = new ContentValues();
-        values.put(MediaStore.Images.Media.DISPLAY_NAME, name);
-        values.put(MediaStore.Images.Media.MIME_TYPE, "image/png");
-        if (Build.VERSION.SDK_INT >= 29) values.put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/DEEP-STUDIO");
-        android.net.Uri uri = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
-        OutputStream out = getContentResolver().openOutputStream(uri);
-        out.write(bytes); out.close();
-        return "تم حفظ الصورة في Pictures/DEEP-STUDIO";
-      } catch(Exception e) { return "تعذر حفظ الصورة: " + e.getMessage(); }
+      String raw = data.substring(data.indexOf(",") + 1);
+      return saveToMediaStore(raw, name, "image/png", "Pictures/DEEP-STUDIO");
+    }
+    @JavascriptInterface public String savePdf(String data, String name) {
+      return saveToMediaStore(data, name, "application/pdf", "Download/DEEP-STUDIO");
     }
   }
   @Override public void onBackPressed() { if(web.canGoBack()) web.goBack(); else super.onBackPressed(); }
