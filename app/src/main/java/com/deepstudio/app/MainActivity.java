@@ -84,7 +84,7 @@ public class MainActivity extends Activity {
       String raw = data.substring(data.indexOf(",") + 1);
       return saveToMediaStore(raw, name, "image/png", "Pictures/DEEP-STUDIO");
     }
-    @JavascriptInterface public String savePdf(String data, String name) {
+    @JavascriptInterface public String saveJpg(String data, String name) {\n      String raw = data.substring(data.indexOf(",") + 1);\n      return saveToMediaStore(raw, name, "image/jpeg", "Pictures/DEEP-STUDIO");\n    }\n    @JavascriptInterface public String savePdf(String data, String name) {
       return saveToMediaStore(data, name, "application/pdf", "Download/DEEP-STUDIO");
     }
   }
